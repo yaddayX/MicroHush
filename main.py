@@ -15,7 +15,6 @@ admin_chat_id = '7136253553'
 
 user_agreement = 'https://telegra.ph/Polzovatelskoe-soglashenie-servisa-Nevidimka-08-26'
 
-
 # Функция открывает файл с базой данных в режиме чтения и сохраняет его
 def load_users():
     try:
@@ -30,6 +29,20 @@ def save_users(users):
         json.dump(users, file, ensure_ascii=False, indent=4)
 
 users = load_users()
+
+# Дебаг с регистрацией админа
+admin_id = str(admin_chat_id)
+if admin_id not in users:
+    users[admin_id] = {
+        'name': 'Администратор',
+        'username': 'admin',
+        'id': int(admin_id),
+        'in_support_mode': False,
+        'status': 'admin', 
+        'successful_deals': 0,
+        'order_type': None
+    }
+    save_users(users)
 
 # Функция, которая в начале берет значения в user_id (айди пользователя). Далее, если пользователь с таким айди найден,
 # ему присваивается статус pending - режим ожидания в заявке. Далее вызывается save_users (которая записывает данные в файл)
@@ -291,9 +304,28 @@ def process_support_message(message):
     kb.add(types.InlineKeyboardButton('Ответить', callback_data=f'reply_admin_{message.chat.id}'))
     if message.text == 'Отмена':
         bot.send_message(message.chat.id, 'Вы отменили обращение в поддержку.', reply_markup=reply_keyboard)
-    else:
+        return
+    
+    # Валидация медиафайлов
+    if message.text:
         bot.send_message(admin_chat_id, f'Новое сообщение от @{message.from_user.username}:\n{message.text}', reply_markup=kb)
         bot.send_message(message.chat.id, 'Спасибо за обращение! Мы свяжемся с Вами в течение 5 минут!', reply_markup=reply_keyboard)
+
+    elif message.photo:
+        file_id = message.photo[-1].file_id
+        caption = message.caption or ''
+        bot.send_photo(admin_chat_id, file_id, caption=f'Новое сообщение от @{message.from_user.username}:\n{caption}', reply_markup=kb)
+        bot.send_message(message.chat.id, 'Спасибо за обращение! Мы свяжемся с Вами в течение 5 минут!', reply_markup=reply_keyboard)
+    
+    elif message.video:
+        file_id = message.video.file_id
+        caption = message.caption or ''
+        bot.send_video(admin_chat_id, file_id, caption=f'Новое сообщение от @{message.from_user.username}:\n{caption}', reply_markup=kb)
+        bot.send_message(message.chat.id, 'Спасибо за обращение! Мы свяжемся с Вами в течение 5 минут!', reply_markup=reply_keyboard)
+
+    else:
+        bot.send_message(message.chat.id, 'Извините, я пока что поддержимаю только текст или медиафайлы', reply_markup=reply_keyboard)
+        return
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('reply_admin_'))
 def handle_reply(call):
